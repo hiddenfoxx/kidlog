@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<!--
+  KidLog web. Same Firestore data as the Android app (households/{code}/entries).
+  Must be served over http(s) (Firebase Hosting or localhost). Opening the file by double-click will not work.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KidLog</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🗓️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#f1f4f9;--card:#fff;--ink:#16213a;--on-ink:#fff;--mute:#5f6b85;--line:#d9dfea;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1524;--card:#182036;--ink:#eaf0ff;--on-ink:#0f1524;--mute:#9aa6c4;--line:#2a3454;color-scheme:dark}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;padding:env(safe-area-inset-top,0px) 14px env(safe-area-inset-bottom,0px);background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,system-ui,"Segoe UI",sans-serif}
+header,main{max-width:860px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:16px 0 8px}
+h1,h2,h3{font-family:"Bricolage Grotesque",Figtree,system-ui,sans-serif;margin:0}
+h1{font-size:1.7rem;letter-spacing:-.02em}
+h2{font-size:1.5rem;letter-spacing:-.01em}
+h3{font-size:1.1rem;margin:22px 0 8px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--mute)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.on,.primary{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.bar{display:flex;align-items:center;gap:8px;margin:14px 0 10px}
+.bar h2{flex:1;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.wk div{text-align:center;color:var(--mute);font-size:.85rem}
+.day{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:68px;padding:6px 2px;border-radius:8px}
+.day span{font-weight:500}
+.day i{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;max-width:44px;font-style:normal}
+.day b{width:8px;height:8px;border-radius:50%}
+.today{border:2px solid var(--ink)}
+.counts{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px}
+.counts div{display:flex;justify-content:space-between;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px}
+.chip{border-radius:999px;white-space:nowrap}
+.br{display:grid;grid-template-columns:minmax(110px,160px) 1fr 36px;gap:8px;align-items:center;margin:4px 0}
+.br div{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.br u{display:block;height:100%;border-radius:7px}
+.br em{text-align:right;font-style:normal}
+.tbl{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--mute);font-weight:500}
+tr[data-day]{cursor:pointer}
+tr[data-day]:hover{background:var(--bg)}
+dialog{width:min(520px,calc(100% - 24px));max-height:88vh;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0b1020aa}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.r input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink)}
+.ent{display:flex;gap:6px;margin:8px 0}
+input[type=text],textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.ent input{flex:1}
+label.f{display:block;margin-top:12px;font-weight:500}
+label.f textarea,label.f input{margin-top:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+p.hint{color:var(--mute);margin:6px 0}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90%}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>KidLog</h1>
+  <nav id="tabs">
+    <button class="tab" data-view="cal">Calendar</button>
+    <button class="tab" data-view="data">Data</button>
+    <button id="export">Export CSV</button>
+    <button id="import">Import CSV</button>
+    <button id="sync">Set up sync</button>
+  </nav>
+</header>
+<main id="app"></main>
+<dialog id="day"></dialog>
+<dialog id="setup"></dialog>
+<input type="file" id="file" accept=".csv,text/csv" hidden>
+<div id="toast" role="status"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, onSnapshot }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const CHORES = [
+  ["MORNING_ROUTINE","Morning routine","🌅","#00ACC1"],
+  ["BREAKFAST","Breakfast","🥣","#C0CA33"],
+  ["DROPOFF","Dropoff","🏫","#43A047"],
+  ["LUNCH","Lunch","🥪","#6D4C41"],
+  ["PICKUP","Pickup","🚗","#1E88E5"],
+  ["DINNER","Dinner","🍝","#FB8C00"],
+  ["BEDTIME","Bedtime","🌙","#8E24AA"],
+  ["ACTIVITY","Activity","⚽","#E53935",true],
+  ["NOTE","Notes","📝","#757575"]
+].map(([id,label,emoji,color,multi]) => ({id,label,emoji,color,multi:!!multi}));
+const BY = Object.fromEntries(CHORES.map(c => [c.id,c]));
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const iso = (y,m,d) => `${y}-${pad(m)}-${pad(d)}`;
+const MN = [...Array(12)].map((_,i) => new Date(2000,i,1).toLocaleString(undefined,{month:'short'}));
+const fmt = d => new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const fmtLong = d => new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+const key = e => e.seq ? `${e.date}_${e.chore}_${e.seq}` : `${e.date}_${e.chore}`;
+const t0 = new Date();
+const todayISO = () => { const t = new Date(); return iso(t.getFullYear(), t.getMonth()+1, t.getDate()); };
+let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'show'; clearTimeout(tt); tt = setTimeout(() => t.className = '', 3200); };
+
+let cfg = null; try { cfg = JSON.parse(localStorage.getItem('kidlog.cfg')); } catch {}
+const S = { cfg, code: localStorage.getItem('kidlog.code') || '', entries: new Map(), view: 'cal',
+  y: t0.getFullYear(), m: t0.getMonth()+1, day: null, f: { year: t0.getFullYear(), month: 0, chore: '' }, status: 'off' };
+let col = null;
+const live = () => [...S.entries.values()].filter(e => !e.deleted && BY[e.chore]);
+
+// ---------- data layer (Firestore is the store; its offline cache covers brief disconnects)
+function put(e, del = false) {
+  if (!col) { toast('Set up sync first.'); return; }
+  const x = { date: e.date, chore: e.chore, note: e.note || '', seq: e.seq || 0, updatedAt: Date.now(), deleted: del };
+  S.entries.set(key(x), x);
+  setDoc(doc(col, key(x)), x).catch(err => toast('Save failed: ' + err.code));
+}
+
+async function connect() {
+  if (!S.cfg || !S.code) { S.status = 'off'; render(); openSync(); return; }
+  S.status = 'wait'; render();
+  try {
+    const app = initializeApp(S.cfg), auth = getAuth(app);
+    await auth.authStateReady();
+    if (!auth.currentUser) await signInAnonymously(auth);
+    const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+    col = collection(db, 'households', S.code, 'entries');
+    onSnapshot(col, snap => {
+      snap.docChanges().forEach(ch => {
+        const d = ch.doc.data(); if (!d.date || !d.chore) return;
+        const e = { date: d.date, chore: d.chore === 'WEEKDAY_ACTIVITY' ? 'ACTIVITY' : d.chore, note: d.note || '',
+                    updatedAt: d.updatedAt || 0, deleted: !!d.deleted, seq: d.seq || 0 };
+        const k = key(e), old = S.entries.get(k);
+        if (!old || e.updatedAt >= old.updatedAt) S.entries.set(k, e);
+      });
+      S.status = 'on'; render();
+    }, err => { S.status = 'err'; render(); toast('Sync problem: ' + err.code); });
+  } catch (err) { S.status = 'err'; render(); toast('Could not connect: ' + (err.code || err.message)); }
+}
+
+// ---------- views
+function render() {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
+  $('#sync').textContent = { off: 'Set up sync', wait: 'Connecting…', on: 'Synced', err: 'Sync problem' }[S.status];
+  $('#app').innerHTML = S.view === 'cal' ? calView() : dataView();
+}
+
+function calView() {
+  const { y, m } = S, first = new Date(y, m-1, 1).getDay(), n = new Date(y, m, 0).getDate();
+  const ents = live().filter(e => e.date.startsWith(`${y}-${pad(m)}-`));
+  const by = {}; ents.forEach(e => (by[e.date] ??= new Set()).add(e.chore));
+  let cells = '<div></div>'.repeat(first);
+  for (let d = 1; d <= n; d++) {
+    const ds = iso(y, m, d), set = by[ds] || new Set();
+    cells += `<button class="day${ds === todayISO() ? ' today' : ''}" data-day="${ds}"><span>${d}</span><i>${
+      CHORES.filter(c => set.has(c.id)).map(c => `<b style="background:${c.color}"></b>`).join('')}</i></button>`;
+  }
+  const counts = CHORES.map(c => [c, ents.filter(e => e.chore === c.id).length]);
+  return `<div class="bar"><button data-nav="-1" aria-label="Previous month">◀</button>
+    <h2>${new Date(y, m-1, 1).toLocaleString(undefined,{month:'long',year:'numeric'})}</h2>
+    <button data-nav="1" aria-label="Next month">▶</button><button data-nav="0">Today</button></div>
+    <div class="grid wk">${[...'SMTWTFS'].map(x => `<div>${x}</div>`).join('')}</div>
+    <div class="grid">${cells}</div>
+    <h3>This month</h3>
+    <div class="counts">${counts.map(([c,k]) => `<div><span>${c.emoji} ${c.label}</span><strong>${k}</strong></div>`).join('')}</div>`;
+}
+
+const barRow = (l, n, mx, c) => `<div class="br"><span>${l}</span><div><u style="width:${n/mx*100}%;background:${c}"></u></div><em>${n}</em></div>`;
+
+function dataView() {
+  const { year, month, chore } = S.f;
+  const rows = live().filter(e => e.date.startsWith(year + '-') && (!month || +e.date.slice(5,7) === month) && (!chore || e.chore === chore))
+    .sort((a,b) => b.date.localeCompare(a.date) || a.chore.localeCompare(b.chore) || a.seq - b.seq);
+  const counts = CHORES.map(c => [c, rows.filter(e => e.chore === c.id).length]);
+  const mx = Math.max(1, ...counts.map(x => x[1]));
+  const pm = MN.map((_,i) => rows.filter(e => +e.date.slice(5,7) === i+1).length), mm = Math.max(1, ...pm);
+  const chip = (on, attr, label) => `<button class="chip${on ? ' on' : ''}" ${attr}>${label}</button>`;
+  return `<div class="bar"><button data-yr="-1" aria-label="Previous year">◀</button><h2>${year}</h2><button data-yr="1" aria-label="Next year">▶</button></div>
+    <div class="chips">${chip(!month,'data-mo="0"','All months')}${MN.map((n,i) => chip(month === i+1, `data-mo="${i+1}"`, n)).join('')}</div>
+    <div class="chips">${chip(!chore,'data-ch=""','All activities')}${CHORES.map(c => chip(chore === c.id, `data-ch="${c.id}"`, `${c.emoji} ${c.label}`)).join('')}</div>
+    <h3>Totals by activity</h3>${counts.map(([c,n]) => barRow(`${c.emoji} ${c.label}`, n, mx, c.color)).join('')}
+    ${month ? '' : `<h3>By month</h3>${pm.map((n,i) => barRow(MN[i], n, mm, 'var(--ink)')).join('')}`}
+    <h3>Entries (${rows.length})</h3>
+    <div class="tbl"><table><thead><tr><th>Date</th><th>Activity</th><th>Note</th></tr></thead><tbody>${
+      rows.map(e => `<tr data-day="${e.date}"><td>${fmt(e.date)}</td><td>${BY[e.chore].emoji} ${BY[e.chore].label}</td><td>${esc(e.note)}</td></tr>`).join('')
+    }</tbody></table></div>`;
+}
+
+// ---------- day dialog (rendered on open and after add/remove/toggle, never while typing)
+function openDay(d) {
+  if (!col) { toast('Set up sync first.'); openSync(); return; }
+  S.day = d; renderDay(); $('#day').showModal();
+}
+function renderDay() {
+  const d = S.day, list = live().filter(e => e.date === d), ne = S.entries.get(`${d}_NOTE`);
+  $('#day').innerHTML = `<div class="dh"><h2>${fmtLong(d)}</h2><button data-close aria-label="Close">✕</button></div>` +
+    CHORES.filter(c => c.id !== 'NOTE').map(c => {
+      const mine = list.filter(e => e.chore === c.id).sort((a,b) => a.seq - b.seq);
+      if (c.multi) return `<div class="r"><span>${c.emoji} ${c.label}</span><button data-add="${c.id}">+ Add</button></div>` +
+        mine.map(e => `<div class="ent"><input type="text" data-note="${key(e)}" value="${esc(e.note)}" placeholder="What did you do?"><button data-del="${key(e)}" aria-label="Remove">✕</button></div>`).join('');
+      return `<label class="r"><span>${c.emoji} ${c.label}</span><input type="checkbox" data-tog="${c.id}" ${mine.length ? 'checked' : ''}></label>`;
+    }).join('') +
+    `<label class="f">Notes for this day<textarea data-daynote rows="3">${esc(ne && !ne.deleted ? ne.note : '')}</textarea></label>`;
+}
+function addEntry(c) {
+  const d = S.day, seqs = live().filter(e => e.date === d && e.chore === c).map(e => e.seq);
+  put({ date: d, chore: c, note: '', seq: seqs.length ? Math.max(...seqs) + 1 : 0 });
+  renderDay(); [...$('#day').querySelectorAll('.ent input')].pop()?.focus();
+}
+
+// ---------- sync setup
+function openSync() {
+  $('#setup').innerHTML = `<div class="dh"><h2>Cloud sync</h2><button data-close aria-label="Close">✕</button></div>
+    <p class="hint">Paste your Firebase web app config (Project settings, then Your apps, then Web app), and the sync code from your phone.</p>
+    <label class="f">Firebase config<textarea id="cfg" rows="7" placeholder='apiKey: "…", projectId: "…", appId: "…"'>${esc(S.cfg ? JSON.stringify(S.cfg, null, 1) : '')}</textarea></label>
+    <label class="f">Sync code<input type="text" id="code" value="${esc(S.code)}" autocapitalize="none" spellcheck="false"></label>
+    <div class="row"><button id="gen">New code</button><button id="save" class="primary">Save and connect</button></div>`;
+  $('#setup').showModal();
+}
+const parseCfg = t => { const o = {}; for (const m of t.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g)) o[m[1]] = m[2]; return o.apiKey && o.projectId && o.appId ? o : null; };
+
+// ---------- CSV (same format as the Android app: date,chore,note,seq)
+function exportCsv() {
+  const rows = live().sort((a,b) => a.date.localeCompare(b.date) || a.chore.localeCompare(b.chore) || a.seq - b.seq);
+  const csv = 'date,chore,note,seq\n' + rows.map(e => `${e.date},${e.chore},"${e.note.replace(/"/g,'""')}",${e.seq}`).join('\n') + '\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'kidlog-backup.csv'; a.click(); toast(`Exported ${rows.length} entries`);
+}
+function parseCsv(t) {
+  t = t.replace(/^\uFEFF/, ''); const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q && c === '"' && t[i+1] === '"') { f += '"'; i++; }
+    else if (c === '"') q = !q;
+    else if (!q && c === ',') { row.push(f); f = ''; }
+    else if (!q && c === '\n') { row.push(f); f = ''; rows.push(row); row = []; }
+    else if (!q && c === '\r') {}
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.slice(1).map(r => {
+    let ch = (r[1] || '').trim(); if (ch === 'WEEKDAY_ACTIVITY') ch = 'ACTIVITY';
+    const d = (r[0] || '').trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) && BY[ch] ? { date: d, chore: ch, note: r[2] || '', seq: parseInt(r[3]) || 0 } : null;
+  }).filter(Boolean);
+}
+
+// ---------- events
+const timers = {}; const later = (k, fn) => { clearTimeout(timers[k]); timers[k] = setTimeout(fn, 400); };
+document.addEventListener('click', ev => {
+  const g = s => ev.target.closest(s); let el;
+  if (el = g('[data-view]')) { S.view = el.dataset.view; render(); }
+  else if (el = g('[data-nav]')) {
+    const v = +el.dataset.nav;
+    if (!v) { S.y = t0.getFullYear(); S.m = t0.getMonth() + 1; }
+    else { S.m += v; if (S.m < 1) { S.m = 12; S.y--; } if (S.m > 12) { S.m = 1; S.y++; } }
+    render();
+  }
+  else if (el = g('[data-day]')) openDay(el.dataset.day);
+  else if (el = g('[data-yr]')) { S.f.year += +el.dataset.yr; render(); }
+  else if (el = g('[data-mo]')) { S.f.month = +el.dataset.mo; render(); }
+  else if (el = g('[data-ch]')) { S.f.chore = el.dataset.ch; render(); }
+  else if (el = g('[data-add]')) addEntry(el.dataset.add);
+  else if (el = g('[data-del]')) { const x = S.entries.get(el.dataset.del); if (x) put(x, true); renderDay(); }
+  else if (g('[data-close]')) g('dialog').close();
+  else if (g('#export')) exportCsv();
+  else if (g('#import')) $('#file').click();
+  else if (g('#sync')) openSync();
+  else if (g('#gen')) { const a = 'abcdefghjkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint8Array(12)); $('#code').value = [...r].map(b => a[b % a.length]).join(''); }
+  else if (g('#save')) {
+    const c = parseCfg($('#cfg').value), code = $('#code').value.trim().toLowerCase();
+    if (!c) return toast('That config is missing apiKey, projectId or appId.');
+    if (code.length < 8) return toast('The sync code needs at least 8 characters.');
+    localStorage.setItem('kidlog.cfg', JSON.stringify(c)); localStorage.setItem('kidlog.code', code); location.reload();
+  }
+});
+document.addEventListener('input', ev => {
+  const el = ev.target;
+  if (el.dataset.note) { const k = el.dataset.note; later(k, () => { const x = S.entries.get(k); if (x) put({ ...x, note: el.value }); }); }
+  else if ('daynote' in el.dataset) {
+    const d = S.day;
+    later('day', () => {
+      const k = `${d}_NOTE`, x = S.entries.get(k);
+      if (!el.value.trim()) { if (x && !x.deleted) put(x, true); }
+      else put({ ...(x || { date: d, chore: 'NOTE', seq: 0 }), note: el.value });
+    });
+  }
+});
+document.addEventListener('change', ev => {
+  const el = ev.target;
+  if (el.dataset.tog) {
+    const c = el.dataset.tog, d = S.day;
+    if (el.checked) put({ date: d, chore: c, note: '', seq: 0 });
+    else live().filter(x => x.date === d && x.chore === c).forEach(x => put(x, true));
+  } else if (el.id === 'file' && el.files[0]) {
+    el.files[0].text().then(t => { const list = parseCsv(t); list.forEach(e => put(e)); toast(`Imported ${list.length} entries`); el.value = ''; });
+  }
+});
+$('#day').addEventListener('close', render);
+
+render(); connect();
+</script>
+</body>
+</html>
